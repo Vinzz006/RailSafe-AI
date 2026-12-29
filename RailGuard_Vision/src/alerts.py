@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -37,13 +38,17 @@ class AlertManager:
     def is_alert_active(self, track_id: int) -> bool:
         return track_id in self._active_alert_ids
 
+    @staticmethod
+    def _safe_id(value: str) -> str:
+        return re.sub(r"[^a-zA-Z0-9_\-]", "_", value or "CAM")
+
     def save_snapshot(
         self, frame: np.ndarray, camera_id: str, track_id: int, timestamp: float
     ) -> Optional[str]:
         """Save high-resolution evidence snapshot to disk."""
         try:
             ts_str = datetime.datetime.fromtimestamp(timestamp).strftime("%Y%m%d_%H%M%S")
-            filename = f"snapshot_{camera_id}_trk{track_id}_{ts_str}.jpg"
+            filename = f"snapshot_{self._safe_id(camera_id)}_trk{track_id}_{ts_str}.jpg"
             filepath = self.alerts_dir / filename
             success = cv2.imwrite(str(filepath), frame)
             if success:
@@ -70,7 +75,7 @@ class AlertManager:
 
         try:
             ts_str = datetime.datetime.fromtimestamp(alert_timestamp).strftime("%Y%m%d_%H%M%S")
-            filename = f"clip_{camera_id}_trk{track_id}_{ts_str}.mp4"
+            filename = f"clip_{self._safe_id(camera_id)}_trk{track_id}_{ts_str}.mp4"
             filepath = self.clips_dir / filename
 
             h, w = buffered[0][1].shape[:2]
@@ -83,7 +88,7 @@ class AlertManager:
             if not writer.isOpened():
                 # Fallback to alternative codec
                 fourcc = cv2.VideoWriter_fourcc(*"XVID")
-                filepath = self.clips_dir / f"clip_{camera_id}_trk{track_id}_{ts_str}.avi"
+                filepath = self.clips_dir / f"clip_{self._safe_id(camera_id)}_trk{track_id}_{ts_str}.avi"
                 writer = cv2.VideoWriter(str(filepath), fourcc, fps, (w, h))
 
             if not writer.isOpened():

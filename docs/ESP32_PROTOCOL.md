@@ -24,43 +24,36 @@ The ESP32 peripheral operates in GATT Server mode. The mobile application acts a
 
 Sensor data is formatted as a compact JSON string transmitted via BLE Notifications on the **Telemetry Characteristic**.
 
-### Example Telemetry Packet
+### Example Telemetry Packet (Active 3-Channel Hardware Firmware)
 
 ```json
 {
   "deviceId": "RAILSAFE-ESP32-01",
-  "timestamp": "2026-10-10T08:30:00Z",
   "sequence": 142,
   "mode": "hardware",
   "sensors": {
-    "sensor_1": {
-      "value": 128.4,
-      "unit": "ppm",
-      "label": "Sensor 1 (VOC/Aerosol)"
-    },
-    "sensor_2": {
-      "value": 46.2,
-      "unit": "mV",
-      "label": "Sensor 2 (Differential Probe)"
-    }
+    "mq2_raw": 1120,
+    "mq4_raw": 845,
+    "mq7_raw": 612
   },
   "status": "ok"
 }
 ```
+
+> **Note:** Legacy demo/simulation payloads may also use nested objects (`sensor_1`, `sensor_2` with `{ value, unit, label }`). The Flutter app (`lib/models/sensor_reading.dart`) parses both formats, and in `"hardware"` mode strictly requires independent `mq2_raw`, `mq4_raw`, and `mq7_raw` readings without fabricating missing channels.
 
 ### Field Definitions
 
 | Field | Type | Description |
 |---|---|---|
 | `deviceId` | `string` | Unique hardware identifier or serial number (e.g., `RAILSAFE-ESP32-01`). |
-| `timestamp` | `string` | ISO 8601 UTC timestamp or relative uptime string. |
+| `timestamp` | `string` (optional) | ISO 8601 UTC timestamp (populated by mobile receiver when omitted by ESP32). |
 | `sequence` | `integer` | Monotonically increasing packet counter starting at 1. |
 | `mode` | `string` | Must be `"hardware"`. (Mobile simulated packets use `"demo"`). |
-| `sensors` | `object` | Key-value dictionary containing telemetry channels. |
-| `sensors.sensor_1` | `object` | Primary sensor channel (e.g., metal oxide VOC, semiconductor gas probe). |
-| `sensors.sensor_2` | `object` | Secondary sensor channel (e.g., differential ion probe, particulate sensor). |
-| `sensors.*.value` | `number` | Numeric floating-point reading. |
-| `sensors.*.unit` | `string` | Measurement unit (`raw`, `ppm`, `mV`, `ug/m3`). |
+| `sensors` | `object` | Key-value dictionary containing independent raw ADC1 sensor channels (12-bit: `0..4095`). |
+| `sensors.mq2_raw` | `number` | MQ-2 Combustible Gas / Smoke raw ADC1_CH4 reading (GPIO 32). |
+| `sensors.mq4_raw` | `number` | MQ-4 Natural Gas / Methane raw ADC1_CH6 reading (GPIO 34). |
+| `sensors.mq7_raw` | `number` | MQ-7 Carbon Monoxide raw ADC1_CH7 reading (GPIO 35). |
 | `status` | `string` | Hardware status code (`"ok"`, `"warming_up"`, `"calibrating"`, `"fault"`). |
 
 ---

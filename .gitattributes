@@ -1,0 +1,19 @@
+# Consistent line-ending policy for RailSafe-AI (Windows / Linux / CI)
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.ino text eol=lf
+*.dart text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.pkl binary
+*.joblib binary
+*.pt binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.mp4 binary
+*.avi binary

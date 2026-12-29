@@ -10,6 +10,7 @@ Utilizes:
 from __future__ import annotations
 
 import contextlib
+import datetime
 import logging
 import os
 import re
@@ -853,8 +854,22 @@ async def websocket_alerts_endpoint(
     try:
         verify_firebase_id_token(token, allow_dev_bypass=config.firebase.allow_dev_auth_bypass)
     except Exception:
-        # Check if matches agent token or static dev token
-        if token != config.security.agent_token and token != config.security.api_token:
+        # Check if matches agent token or static dev token (constant-time, dev token blocked in production)
+        is_production = os.getenv("RENDER") is not None or os.getenv("ENVIRONMENT", "").lower() == "production"
+        agent_tok = (config.security.agent_token or "").strip()
+        api_tok = (config.security.api_token or "").strip()
+        valid_agent = (
+            bool(agent_tok)
+            and (not is_production or agent_tok != "dev-agent-token-change-in-production")
+            and hmac.compare_digest(token, agent_tok)
+        )
+        valid_api = (
+            bool(api_tok)
+            and not is_production
+            and api_tok != "dev-railguard-token-change-in-production"
+            and hmac.compare_digest(token, api_tok)
+        )
+        if not (valid_agent or valid_api):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
 
@@ -1014,10 +1029,25 @@ async def predict_telemetry(
     sequence = int(body.get("sequence") or 0)
     sensors = body.get("sensors") or {}
 
+    def _extract_sensor_value(sensor_map: Dict[str, Any], *keys: str) -> float:
+        for k in keys:
+            if k in sensor_map and sensor_map[k] is not None:
+                raw = sensor_map[k]
+                if isinstance(raw, dict) and "value" in raw:
+                    val = float(raw["value"])
+                else:
+                    val = float(raw)
+                if val < 0.0 or val > 100000.0:
+                    raise ValueError(
+                        f"Sensor '{k}' value {val} out of physically reasonable bounds (0 - 100000)."
+                    )
+                return val
+        return 0.0
+
     try:
-        mq2 = float(sensors.get("mq2_raw") or sensors.get("mq2") or sensors.get("sensor_1") or 0.0)
-        mq4 = float(sensors.get("mq4_raw") or sensors.get("mq4") or sensors.get("sensor_2") or 0.0)
-        mq7 = float(sensors.get("mq7_raw") or sensors.get("mq7") or sensors.get("sensor_3") or 0.0)
+        mq2 = _extract_sensor_value(sensors, "mq2_raw", "mq2", "sensor_1")
+        mq4 = _extract_sensor_value(sensors, "mq4_raw", "mq4", "sensor_2")
+        mq7 = _extract_sensor_value(sensors, "mq7_raw", "mq7", "sensor_3")
     except (ValueError, TypeError) as e:
         raise HTTPException(status_code=400, detail=f"Invalid numeric sensor values: {e}")
 
@@ -1059,6 +1089,10 @@ async def predict_telemetry(
         "inferenceTimestamp": now_iso,
         "inputFeatures": {"mq2_raw": mq2, "mq4_raw": mq4, "mq7_raw": mq7},
         "userId": user.get("uid", "operator"),
+        "disclaimer": (
+            "Research-oriented screening assistance only. Does not confirm explosives, "
+            "narcotics, or prohibited substances."
+        ),
     }
 
 

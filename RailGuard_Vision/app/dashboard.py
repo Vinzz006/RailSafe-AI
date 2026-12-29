@@ -109,7 +109,12 @@ def main() -> None:
                         st.session_state.is_running = True
                         st.rerun()
                     else:
-                        st.error(f"Failed to open source: {st.session_state.pipeline.capture.error_message}")
+                        err_msg = (
+                            getattr(st.session_state.pipeline, "last_error", None)
+                            or st.session_state.pipeline.capture.error_message
+                            or "Unable to initialize camera or detection model."
+                        )
+                        st.error(f"Failed to start monitoring: {err_msg}")
 
         with col_btn2:
             if st.button("⏹️ Stop Feed", use_container_width=True):

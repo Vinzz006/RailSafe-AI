@@ -63,3 +63,25 @@ railway_luggage_detection/snapshots/*
 firebase-credentials*.json
 serviceAccountKey.json
 
+# Python Virtual Environments
+.venv/
+.venv_ml/
+.venv_cv/
+.venv*/
+venv/
+**/venv/
+env/
+
+# Python Bytecode, Caches & Test Artifacts
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/

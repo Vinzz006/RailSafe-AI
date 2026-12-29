@@ -47,6 +47,23 @@ bool isTesting = false;
 uint32_t sequence = 0;
 unsigned long lastTelemetryMillis = 0;
 
+// Helper to transmit a newline-delimited status/heartbeat BLE notification
+void sendStatusNotification(const char* statusStr) {
+  if (!deviceConnected || pDataCharacteristic == NULL) return;
+  char payload[256];
+  snprintf(payload, sizeof(payload),
+    "{\"deviceId\":\"%s\",\"sequence\":%u,\"mode\":\"hardware\",\"sensors\":{\"mq2_raw\":%d,\"mq4_raw\":%d,\"mq7_raw\":%d},\"status\":\"%s\"}\n",
+    DEVICE_NAME,
+    sequence,
+    analogRead(PIN_MQ2),
+    analogRead(PIN_MQ4),
+    analogRead(PIN_MQ7),
+    statusStr
+  );
+  pDataCharacteristic->setValue((uint8_t*)payload, strlen(payload));
+  pDataCharacteristic->notify();
+}
+
 // Server Callback to track BLE connections
 class ServerCallbacks: public BLEServerCallbacks {
     void onConnect(BLEServer* pServer) {
@@ -82,6 +99,10 @@ class CommandCallbacks: public BLECharacteristicCallbacks {
           Serial.println("[SYSTEM] Stopping test. Returning to standby.");
         } else if (cmd == "CMD:PING") {
           Serial.println("[SYSTEM] Ping acknowledged.");
+          sendStatusNotification("ok");
+        } else if (cmd == "CMD:CALIBRATE") {
+          Serial.println("[SYSTEM] Calibration requested (baseline check).");
+          sendStatusNotification("calibrating");
         }
       }
     }
@@ -170,22 +191,29 @@ void loop() {
       lastTelemetryMillis = currentMillis;
       sequence++;
 
-      // Read raw physical hardware sensors independently from ADC1
+      // Read raw physical hardware sensors independently from ADC1 (12-bit: 0..4095)
       // No sensor derivation or cross-channel coupling
       int mq2Raw = analogRead(PIN_MQ2);
       int mq4Raw = analogRead(PIN_MQ4);
       int mq7Raw = analogRead(PIN_MQ7);
 
+      // Basic validity check for 12-bit ADC readings
+      const char* readingStatus = "ok";
+      if (mq2Raw < 0 || mq2Raw > 4095 || mq4Raw < 0 || mq4Raw > 4095 || mq7Raw < 0 || mq7Raw > 4095) {
+        readingStatus = "fault";
+      }
+
       // Construct JSON payload with independent 3-channel telemetry
       // Delimited with newline '\n' for framing across BLE chunk boundaries
       char payload[256];
       snprintf(payload, sizeof(payload),
-        "{\"deviceId\":\"%s\",\"sequence\":%u,\"mode\":\"hardware\",\"sensors\":{\"mq2_raw\":%d,\"mq4_raw\":%d,\"mq7_raw\":%d},\"status\":\"ok\"}\n",
+        "{\"deviceId\":\"%s\",\"sequence\":%u,\"mode\":\"hardware\",\"sensors\":{\"mq2_raw\":%d,\"mq4_raw\":%d,\"mq7_raw\":%d},\"status\":\"%s\"}\n",
         DEVICE_NAME,
         sequence,
         mq2Raw,
         mq4Raw,
-        mq7Raw
+        mq7Raw,
+        readingStatus
       );
 
       // Transmit BLE notification

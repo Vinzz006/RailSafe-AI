@@ -28,6 +28,8 @@ class VideoCaptureManager:
         self.frame_idx: int = 0
         self.is_eof: bool = False
         self.error_message: Optional[str] = None
+        self._rtsp_reconnect_attempts: int = 0
+        self._max_rtsp_reconnects: int = 3
 
         # Rolling buffer storing (timestamp, frame_copy)
         self.buffer: Deque[Tuple[float, np.ndarray]] = collections.deque()
@@ -93,7 +95,19 @@ class VideoCaptureManager:
             ret, raw_frame = self.cap.read()
             self.frame_idx += 1
             if not ret:
+                if self.source_type == "rtsp" and self._rtsp_reconnect_attempts < self._max_rtsp_reconnects:
+                    self._rtsp_reconnect_attempts += 1
+                    time.sleep(0.5 * self._rtsp_reconnect_attempts)
+                    if self._reopen_rtsp():
+                        ret, raw_frame = self.cap.read()
+                        if ret and raw_frame is not None and raw_frame.size > 0:
+                            self._rtsp_reconnect_attempts = 0
+                            continue
                 self.is_eof = True
+                if self.source_type == "rtsp":
+                    self.error_message = (
+                        f"RTSP stream disconnected after {self._rtsp_reconnect_attempts} reconnection attempt(s)."
+                    )
                 return False, None, 0.0
 
         if raw_frame is None or raw_frame.size == 0:
@@ -145,6 +159,21 @@ class VideoCaptureManager:
                 continue
             result.append((ts, frame))
         return result
+
+    def _reopen_rtsp(self) -> bool:
+        """Attempt bounded reconnection for dropped RTSP streams without clearing rolling buffer."""
+        if self.cap is not None:
+            try:
+                self.cap.release()
+            except Exception:
+                pass
+            self.cap = None
+        try:
+            self.cap = cv2.VideoCapture(str(self.source))
+            return self.cap.isOpened()
+        except Exception as e:
+            self.error_message = f"RTSP reconnect failed: {e}"
+            return False
 
     def release(self) -> None:
         """Release video capture device and flush buffer."""

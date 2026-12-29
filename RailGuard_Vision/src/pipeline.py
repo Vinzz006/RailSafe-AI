@@ -52,16 +52,24 @@ class RailGuardPipeline:
         self.db = AlertDatabaseManager(config.storage.db_path)
         self.alerts = AlertManager(config.storage, self.db)
 
-        # Performance monitoring
+        # Performance monitoring & error state
         self._prev_time: float = time.time()
         self.current_fps: float = 0.0
+        self.last_error: Optional[str] = None
 
     def start(self) -> bool:
-        """Initialize detector and open video source."""
+        """Initialize video source and object detector safely."""
+        self.last_error = None
         success = self.capture.open()
         if not success:
+            self.last_error = self.capture.error_message or "Failed to open video source."
             return False
-        self.detector.load_model()
+        try:
+            self.detector.load_model()
+        except Exception as e:
+            self.last_error = f"Model initialization failed: {e}"
+            self.capture.release()
+            return False
         self.rules.reset()
         self._prev_time = time.time()
         return True
